@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RoadGuard AI | Automated Road Damage Detection & Priority Mapping</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-50 px-4 md:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="bg-amber-500/20 border border-amber-500/40 p-2 rounded-lg text-amber-400">
+        <i data-lucide="radar" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-bold tracking-tight text-white">RoadGuard <span class="text-amber-400">AI</span></h1>
+          <span id="role-pill" class="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Guest</span>
+        </div>
+        <p class="text-xs text-slate-400">AI-Based Road Damage Detection & Priority Mapping • Tiruchirappalli Zone</p>
+      </div>
+    </div>
+
+    <div id="session-controls" class="flex flex-wrap items-center gap-2.5 hidden">
+      <span id="session-user-label" class="text-xs text-slate-300 font-mono bg-slate-800/80 border border-slate-700 px-3 py-1.5 rounded-lg"></span>
+      <button id="btn-live-gps" onclick="getLiveGPS()" class="flex items-center gap-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">
+        <i data-lucide="navigation" class="w-3.5 h-3.5"></i> Use Live GPS
+      </button>
+      <button id="btn-export-csv" onclick="exportCSV()" class="hidden flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+      </button>
+      <button onclick="logout()" class="flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Logout
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 md:p-6 space-y-6">
+
+    <!-- Login Gate (Shown before User/Admin Login) -->
+    <section id="auth-section" class="max-w-xl mx-auto mt-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+      <div class="space-y-1">
+        <h2 class="text-lg font-bold text-white">Sign In to RoadGuard AI</h2>
+        <p class="text-xs text-slate-400">Select your portal below: User portal for photo & address reporting, or Admin portal for severity & priority management.</p>
+      </div>
+
+      <!-- Role Selector Tabs -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button type="button" id="tab-user" onclick="switchAuthTab('USER')" class="py-2 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 transition cursor-pointer">
+          User Login
+        </button>
+        <button type="button" id="tab-admin" onclick="switchAuthTab('ADMIN')" class="py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
+          Admin Login
+        </button>
+      </div>
+
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-3 text-xs">
+        <div id="user-name-wrap">
+          <label class="text-slate-400 block mb-1">Full Name</label>
+          <input id="login-name" type="text" placeholder="e.g. Karthik S" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100" />
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">Email</label>
+          <input id="login-email" type="email" required value="user@roadguard.in" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100" />
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">Password</label>
+          <input id="login-password" type="password" required value="user123" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100" />
+        </div>
+        <p id="login-error" class="text-rose-400 text-[11px] hidden"></p>
+        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 rounded-lg transition cursor-pointer">
+          Continue to Portal
+        </button>
+      </form>
+
+      <div class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <span>Demo User: <strong class="font-mono text-slate-200">user@roadguard.in / user123</strong></span>
+        <span>Demo Admin: <strong class="font-mono text-slate-200">admin@roadguard.in / admin123</strong></span>
+      </div>
+    </section>
+
+    <!-- Authenticated Workspace -->
+    <div id="app-workspace" class="space-y-6 hidden">
+
+      <!-- Admin-Only KPI Strip -->
+      <section id="admin-kpis" class="grid grid-cols-2 lg:grid-cols-5 gap-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Total Reports</span>
+            <i data-lucide="scan-line" class="w-4 h-4 text-sky-400"></i>
+          </div>
+          <div id="kpi-total" class="text-2xl font-bold font-mono text-white">0</div>
+          <div class="text-[11px] text-slate-400 mt-1">All Road Segments</div>
+        </div>
+
+        <div class="bg-slate-900 border border-rose-500/30 rounded-xl p-4">
+          <div class="flex items-center justify-between text-rose-400 text-xs mb-1">
+            <span>High / Critical</span>
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400"></i>
+          </div>
+          <div id="kpi-high" class="text-2xl font-bold font-mono text-rose-400">0</div>
+          <div class="text-[11px] text-slate-400 mt-1">Score 60+</div>
+        </div>
+
+        <div class="bg-slate-900 border border-amber-500/30 rounded-xl p-4">
+          <div class="flex items-center justify-between text-amber-400 text-xs mb-1">
+            <span>Low / Moderate</span>
+            <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <div id="kpi-low" class="text-2xl font-bold font-mono text-amber-400">0</div>
+          <div class="text-[11px] text-slate-400 mt-1">Routine Queue</div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+            <span>Est. Budget</span>
+            <i data-lucide="indian-rupee" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+          <div id="kpi-budget" class="text-2xl font-bold font-mono text-white">₹0</div>
+          <div class="text-[11px] text-slate-400 mt-1">Open Repairs</div>
+        </div>
+
+        <div class="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 col-span-2 lg:col-span-1">
+          <div class="flex items-center justify-between text-emerald-400 text-xs mb-1">
+            <span>Resolved</span>
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+          </div>
+          <div id="kpi-resolved" class="text-2xl font-bold font-mono text-emerald-400">0</div>
+          <div class="text-[11px] text-slate-400 mt-1">Completed</div>
+        </div>
+      </section>
+
+      <!-- Main Grid -->
+      <section class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+        <!-- Left Column: User Photo & Address Form (User) / Inspector (Admin) -->
+        <div class="xl:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 id="panel-title" class="text-sm font-semibold text-white flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-amber-400"></i>
+                Report Road Damage
+              </h2>
+              <label class="cursor-pointer bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Photo
+                <input type="file" id="imageUpload" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+              </label>
+            </div>
+
+            <!-- Admin-Only Dashcam Presets -->
+            <div id="admin-presets" class="grid grid-cols-3 gap-2 hidden">
+              <button onclick="loadPreset(0)" id="preset-btn-0" class="preset-btn text-left p-2 rounded-lg border border-amber-500 bg-amber-500/10 text-xs transition cursor-pointer">
+                <div class="font-semibold text-white truncate">NH-45 Bypass</div>
+                <div class="text-[10px] text-rose-400 font-mono">D40 High</div>
+              </button>
+              <button onclick="loadPreset(1)" id="preset-btn-1" class="preset-btn text-left p-2 rounded-lg border border-slate-700 bg-slate-800/60 hover:border-slate-600 text-xs transition cursor-pointer">
+                <div class="font-semibold text-white truncate">Main Bazaar Rd</div>
+                <div class="text-[10px] text-amber-400 font-mono">D20 High</div>
+              </button>
+              <button onclick="loadPreset(2)" id="preset-btn-2" class="preset-btn text-left p-2 rounded-lg border border-slate-700 bg-slate-800/60 hover:border-slate-600 text-xs transition cursor-pointer">
+                <div class="font-semibold text-white truncate">Thuvakudi Ind.</div>
+                <div class="text-[10px] text-yellow-400 font-mono">D00 Low</div>
+              </button>
+            </div>
+
+            <!-- Image Preview -->
+            <div class="relative rounded-xl overflow-hidden border border-slate-700 bg-slate-950 aspect-video flex items-center justify-center">
+              <canvas id="visionCanvas" width="640" height="360" class="w-full h-full object-cover"></canvas>
+              <div class="absolute bottom-2 left-2 bg-slate-950/85 backdrop-blur px-2.5 py-1 rounded text-[11px] font-mono text-slate-300 border border-slate-800">
+                GPS: <span id="preview-gps" class="text-amber-400">10.8050° N, 78.6856° E</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Address & Submission Box -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+            <div>
+              <label class="text-slate-400 block mb-1">Road / Street Address Details</label>
+              <textarea id="address-input" rows="2" placeholder="Enter street name, landmark, ward, pincode..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-amber-500"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <input id="manual-lat" type="number" step="any" placeholder="Lat (or click map, e.g. 10.8050)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" />
+              <input id="manual-lng" type="number" step="any" placeholder="Lng (or click map, e.g. 78.6856)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200" />
+            </div>
+
+            <!-- Admin-Only Priority Formula Controls -->
+            <div id="admin-scoring-controls" class="space-y-2 pt-2 border-t border-slate-800 hidden">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-slate-300 uppercase">Severity & Priority Engine</span>
+                <span id="live-score-badge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/40">
+                  HIGH (93)
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="calc-road-type" onchange="recalculatePreviewScore()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                  <option value="1.35">National Highway (1.35x)</option>
+                  <option value="1.20">Arterial Road (1.20x)</option>
+                  <option value="1.00">Ward Road (1.00x)</option>
+                </select>
+                <select id="calc-zone-bonus" onchange="recalculatePreviewScore()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200">
+                  <option value="15">Hospital / School (+15)</option>
+                  <option value="8">Bus Route (+8)</option>
+                  <option value="0">Standard (+0)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span id="submit-status" class="text-[11px] text-emerald-400"></span>
+              <button onclick="pushDetectionToMap()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs px-4 py-2 rounded-lg transition flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                <span id="submit-btn-text">Submit Photo & Address</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: GPS Map -->
+        <div class="xl:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+                <i data-lucide="map" class="w-4 h-4 text-sky-400"></i>
+                GPS Road Damage Map (Tiruchirappalli)
+              </h2>
+              <p class="text-xs text-slate-400">Click anywhere on the map to pick GPS coordinates, or click pins for details</p>
+            </div>
+            <div id="admin-map-legend" class="hidden flex-wrap items-center gap-3 text-[11px] bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> High</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span> Low</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Resolved</span>
+            </div>
+          </div>
+          <div id="gisMap" class="w-full flex-1 min-h-[420px] rounded-xl border border-slate-700"></div>
+        </div>
+      </section>
+
+      <!-- Bottom Section: Role-Aware Queue & Breakdown -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Admin-Only Breakdown -->
+        <div id="admin-breakdown" class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 hidden">
+          <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-amber-400"></i>
+            RDD-2022 Damage Breakdown
+          </h3>
+          <div id="class-bars" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- Road Details / Work Orders Table -->
+        <div id="queue-card" class="lg:col-span-12 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 id="queue-title" class="text-sm font-semibold text-white flex items-center gap-2">
+              <i data-lucide="list-ordered" class="w-4 h-4 text-rose-400"></i>
+              My Submitted Road Reports
+            </h3>
+
+            <!-- Admin-Only High / Low / Resolved Filters -->
+            <div id="admin-filters" class="hidden flex-wrap items-center gap-2 text-xs">
+              <button onclick="setFilter('ALL')" id="filter-ALL" class="filter-btn px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-semibold cursor-pointer">All</button>
+              <button onclick="setFilter('HIGH')" id="filter-HIGH" class="filter-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">High</button>
+              <button onclick="setFilter('LOW')" id="filter-LOW" class="filter-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Low</button>
+              <button onclick="setFilter('RESOLVED')" id="filter-RESOLVED" class="filter-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Resolved</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr id="table-head-row" class="border-b border-slate-800 text-slate-400 uppercase text-[11px]"></tr>
+              </thead>
+              <tbody id="work-order-tbody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
